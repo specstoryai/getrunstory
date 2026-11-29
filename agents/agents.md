@@ -1,6 +1,6 @@
 # runstory, a guide for coding agents
 
-runstory runs the software in your commit, in a cloud sandbox, and tells you what broke. Each problem comes with a script that reproduces it. This guide is for runstory 0.71.5.
+runstory runs the software in your commit, in a cloud sandbox, and tells you what broke. Each problem comes with a script that reproduces it. This guide is for runstory 0.71.18.
 
 If runstory isn't set up in this repository yet, follow the steps under "Set up runstory". If it is, read "Day to day".
 
