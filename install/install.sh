@@ -87,16 +87,32 @@ CLI_RELEASE_KEY
   # Every download is counted as it arrives. curl before 8.4.0, e.g. the curl of
   # Ubuntu 22.04 and Debian 12, applies --max-filesize only to a response that
   # declares its length, so curl writes to head, which keeps at most 1 byte more
-  # than the bound. curl's exit is kept in a file, and the HTTP code is read from
-  # the headers curl dumped. get sets code, or stops with its 4th argument.
+  # than the bound. curl's exit is kept in a file. The HTTP code is read from the
+  # headers that curl dumped, before the size check and the exit checks, because
+  # curl dumps the status line before it fails on a body over its bound. A 403
+  # whose header x-vercel-mitigated says deny comes from the rule that closes the
+  # service while a release updates it, so it gets its own sentence. Any other
+  # code but 200 and the 3 redirects that fetch takes returns at once, so fetch
+  # names it. A dump with no status line, e.g. after a refused connection, keeps
+  # curl's own error and the 4th argument. get sets code, or stops with its 4th
+  # argument.
   get() {
     rm -f "$download_dir/headers" "$download_dir/status"
     { curl_status=0; curl --silent --show-error --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 --max-filesize "$3" --max-redirs 0 --dump-header "$download_dir/headers" --output - "$1" 2> "$download_dir/errors" || curl_status=$?; printf '%s\n' "$curl_status" > "$download_dir/status"; } | head -c "$(($3 + 1))" > "$2" || fail "$4"
+    code=''
+    if [ -s "$download_dir/headers" ]; then code=$(tr -d '\r' < "$download_dir/headers" | awk '/^HTTP\// {code=$2} END {print code}'); fi
+    case "$code" in
+      ''|200|302|307|308) ;;
+      *)
+        if [ "$code" = 403 ] && tr -d '\r' < "$download_dir/headers" | grep -Eiq '^x-vercel-mitigated:[[:space:]]*deny'; then
+          fail 'The download was refused, which happens while Runstory is updating. Try again in a few minutes. The existing installation was not replaced.'
+        fi
+        return 0 ;;
+    esac
     [ "$(bytes "$2")" -le "$3" ] || fail 'A release download exceeded its size limit.'
     curl_status=$(cat "$download_dir/status")
     [ "$curl_status" != 63 ] || fail 'A release download exceeded its size limit.'
     [ "$curl_status" = 0 ] || { cat "$download_dir/errors" >&2; fail "$4"; }
-    code=$(tr -d '\r' < "$download_dir/headers" | awk '/^HTTP\// {code=$2} END {print code}')
   }
   # Never follow an arbitrary redirect. A friendly artifact route can redirect
   # once, only to the exact public object at the pinned storage origin.
