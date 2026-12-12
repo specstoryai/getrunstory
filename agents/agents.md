@@ -1,6 +1,6 @@
 # runstory, a guide for coding agents
 
-runstory runs the software in your commit, in a cloud sandbox, and tells you what broke. Each problem comes with a script that reproduces it. This guide is for runstory 0.72.33.
+runstory runs the software in your commit, in a cloud sandbox, and tells you what broke. Each problem comes with a script that reproduces it. This guide is for runstory 0.72.38.
 
 If runstory isn't set up in this repository yet, follow the steps under "Set up runstory". If it is, read "Day to day".
 
@@ -105,7 +105,7 @@ If the app still won't boot after the setup agent's try, run the command in `nex
 
 Run `runstory run --dry-run --json`, which sends nothing. Its `person_step` describes the check, with how long it can run and, where runstory charges credits, its price. Pass it on and wait for a clear yes. When the dry run's `person_step` is a `choose` step whose `code` is `part_not_started`, ask the person with its `say`, and run the command of the choice they make. If the person says no, nothing has been spent, so go to step 7. If it exits 3 with `problem.code` `app_not_found`, a build file declares a program that the plan doesn't build, so a check would stop before any agent starts. Tell the person what `problem.message` says, then run the command in `next`, `runstory setup`, with `--timeout 9m --json` added, as step 4 does.
 
-When they say yes, run the command in its `then` field. It returns as soon as runstory accepts the check, with a link to share with the person. Then run `runstory show --wait --timeout 9m --json` in a shell call that can last 10 minutes, and run it again each time it exits 8. A check can run for its whole time limit, which is an hour unless the person changed it. When the app's server says a table it needs is missing, the check's setup agent looks for the app's own step that makes its tables. When `next` names `runstory setup --accept <check>` after that, run it as step 4 says, and when `person_next` names it, pass on its `person_step`.
+When they say yes, run the command in its `then` field. It returns as soon as runstory accepts the check, with a link to share with the person. Then run `runstory show --wait --timeout 9m --json` in a shell call that can last 10 minutes, and run it again each time it exits 8. A check can run for its whole time limit, which is an hour unless the person changed it. When the app doesn't start, or its server says a table it needs is missing, the check's setup agent looks for a fix, e.g. the app's own step that makes its tables. When `next` then names `runstory setup --accept <check>`, the setup agent kept a fix that a clean run can save. Run it as step 4 says, and when `person_next` names it, pass on its `person_step`.
 
 ### 6. Read the findings together
 
@@ -150,6 +150,7 @@ If they want runstory in their other repositories too, offer to install the runs
 
 - Before you say a task is done, run `runstory findings --json`. An empty list means the branch has no open finding, unless the answer has a `note`, which says why the list may not be complete. The list holds only the findings of checks that landed in this checkout. So in a checkout that holds no check of its branch, e.g. a fresh clone, also run `runstory status --json`. When its `latest_elsewhere.check` names a check, that's the service's newest check of the branch, which wasn't started from this checkout. When that check of your commit found problems, `next` names the command that lists its findings.
 - To wait for your last commit's check, run `runstory show --wait --timeout 9m --json`, and run it again each time it exits 8. The verdict is in `result.word`.
+- When a check's `next` names `runstory setup --accept <check>`, the check's setup agent kept a fix. The accept saves it once a clean run boots it, so later checks boot with it. Run it as step 4 says, and when `person_next` names it, pass on its `person_step`.
 - If the answer has `result.runstory_refused_journeys`, runstory couldn't store some of the journeys its agents recorded. That's runstory's fault and not your change's, so tell the person, and don't change your code for it.
 - `change_read` in `runstory show --json` says what an agent read of the change, at the top level for a check of 1 agent and under each member of `group.members` for more. When its `read` is less than its `files`, tell the person its `sentence`, e.g. "Read every changed line of 40 of the 52 changed files, and opened 7 more."
 - When `person_next` names `runstory settings --leave-in <path>`, the check couldn't test the change, because it needed a path that the person's settings leave out. Sending that path is the person's choice, so pass on the `say` of the `person_step` and wait. The person runs the command in their own terminal and types yes.
