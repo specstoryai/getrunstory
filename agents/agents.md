@@ -1,6 +1,6 @@
 # runstory, a guide for coding agents
 
-runstory runs the software in your commit, in a cloud sandbox, and tells you what broke. Each problem comes with a script that reproduces it. This guide is for runstory 0.72.61.
+runstory runs the software in your commit, in a cloud sandbox, and tells you what broke. Each problem comes with a script that reproduces it. This guide is for runstory 0.72.69.
 
 If runstory isn't set up in this repository yet, follow the steps under "Set up runstory". If it is, read "Day to day".
 
@@ -103,9 +103,13 @@ If the app still won't boot after the setup agent's try, run the command in `nex
 
 ### 5. Run the first check (the person says yes)
 
-Run `runstory run --dry-run --json`, which sends nothing. Its `person_step` describes the check, with how long it can run and, where runstory charges credits, its price. Pass it on and wait for a clear yes. When the dry run's `person_step` is a `choose` step whose `code` is `part_not_started`, ask the person with its `say`, and run the command of the choice they make. If the person says no, nothing has been spent, so go to step 7. If it exits 3 with `problem.code` `app_not_found`, a build file declares a program that the plan doesn't build, so a check would stop before any agent starts. Tell the person what `problem.message` says, then run the command in `next`, `runstory setup`, with `--timeout 9m --json` added, as step 4 does.
+Run `runstory run --dry-run --json`. This starts no check. Its `person_step` describes the check, with how long it can run and, where runstory charges credits, its price. Pass it on and wait for a clear yes. When the dry run's `person_step` is a `choose` step whose `code` is `part_not_started`, ask the person with its `say`, and run the command of the choice they make. If the person says no, go to step 7 without starting a check. If it exits 3 with `problem.code` `app_not_found`, a build file declares a program that the plan doesn't build, so a check would stop before any agent starts. Tell the person what `problem.message` says, then run the command in `next`, `runstory setup`, with `--timeout 9m --json` added, as step 4 does.
 
-When they say yes, run the command in its `then` field. It returns as soon as runstory accepts the check, with a link to share with the person. Then run `runstory show --wait --timeout 9m --json` in a shell call that can last 10 minutes, and run it again each time it exits 8. A check can run for its whole time limit, which is an hour unless the person changed it. When the app doesn't start, or its server says a table it needs is missing, the check's setup agent looks for a fix, e.g. the app's own step that makes its tables. When `next` then names `runstory setup --accept <check>`, the setup agent kept a fix that a clean run can save. Run it as step 4 says, and when `person_next` names it, pass on its `person_step`.
+If the check should include a particular earlier message of the person, see "Choose a request for one commit" before you ask them to approve it.
+
+When they say yes, run the command in its `then` field. If it asks which app to check, let the person choose the folder. Follow the command for that folder. If it gives another preview, read its `person_step.say` to the person and wait for a new yes before running its `then`. An app named with `--app` on a new check applies once. Approving a check that was waiting for an app also saves that choice for future checks in this folder. `runstory settings --app <folder>` saves one too, so the question doesn't come back.
+
+When runstory accepts the check, share its link with the person. Then run `runstory show --wait --timeout 9m --json` in a shell call that can last 10 minutes, and run it again each time it exits 8. A check can run for its whole time limit, which is an hour unless the person changed it. When the app doesn't start, or its server says a table it needs is missing, the check's setup agent looks for a fix, e.g. the app's own step that makes its tables. When `next` then names `runstory setup --accept <check>`, the setup agent kept a fix that a clean run can save. Run it as step 4 says, and when `person_next` names it, pass on its `person_step`.
 
 ### 6. Read the findings together
 
@@ -168,6 +172,55 @@ If they want runstory in their other repositories too, offer to install the runs
 - If the person asks to move this repository's checks into one of their orgs, run `runstory init --org <name> --json` and follow its `person_step`, as in step 3. `runstory init --personal --json` moves them to the person's personal account only when every check in that project is the person's, i.e. the person started each one, or the project came from that account without a merge and nobody else started a check in it since.
 - When an answer carries `update`, run `runstory update`, then read `runstory help agents` again.
 
+### Choose a request for one commit
+
+You can ask runstory to include an earlier request you recognize from the session that made the commit. This is optional. An ordinary check still uses up to the last 4 eligible requests. Setup and checks of a range cannot take a choice. Neither can a GitHub push or a repeat with `--again`.
+
+Respect the person's settings in `.runstory/config.json`. When `transcript` is missing, the existing default allows short excerpts. When it is `off`, no request can go. The setting `transcript_sources` can limit which sources runstory reads. Never change either setting to get a match.
+
+| Step | Command line | MCP |
+| --- | --- | --- |
+| List requests without their words. | `runstory run --dry-run --list-requests --json` | Call `runstory_requests` with `{}`. |
+| Preview a choice without starting a check. | `runstory run <commit> --dry-run --request <ref> --json` | Call `runstory_requests` with `{"commit":"<commit>","request":"<ref>"}`. |
+
+Use the full `commit` from the list and a `ref` from `request_choices` where `fits` is true. Only a list or a choice looks beyond the latest 4 eligible requests. The list covers up to 32 requests, oldest first. It looks back at most 1 hour from the commit result or receipt. A previous commit in the same session can shorten that time.
+
+| What runstory can read | What can go with the check |
+| --- | --- |
+| The commit record names a session. | Only that session can supply requests. If its file is missing, runstory offers none. |
+| The named session is longer than 16 MiB or 20,000 records. | runstory reads its end, so your latest requests can go. If that does not reach back an hour, an earlier request may be missing. `omitted` is then true when at least 1 request goes. |
+| You compacted the session before the commit. | Only the requests since then can go. Nothing marks the earlier ones as missing. |
+| No session is named. | A single matching commit result can identify the session. If different sessions claim the commit, runstory offers no requests. |
+
+With no eligible request, an ordinary check can use the commit alone. A choice that is no longer eligible stops the attempt before upload. Never drop the choice to get past a refusal.
+
+Use the order and times you already know from this conversation. E.g. you saw 2 requests since the previous commit. You know the second was a correction at 14:07 UTC. If the list shows those same 2 times in order, take the reference at `position` 2 with that `at`. Positions count from 1 in the local window and can have gaps. Times can be missing or equal. Never guess from a number or a shared time. If you cannot tell which request it is, ask the person or offer an ordinary preview. Never supply message text or name a session yourself.
+
+In the preview, `change_context.selected` counts from 1 in the proposed check. It can differ from the list position. The choice goes with up to the newest 3 other requests in time order. Each request can hold 4,096 bytes. The whole brief can hold 16,384 bytes including its labels. If `omitted` is true, check your interpretation with the person. A correction may be missing. A clear later correction takes priority. When there is no match, the tester must infer what should happen from the change.
+
+The list grants no approval. If the person named an org, preview with the same `--org` on the command line. MCP starts no check. Follow step 5 with the selected preview. Tell the person its `person_step.say` and wait for a clear yes before running its exact `then` command. If they must choose an app, use the preview for the folder they choose. Ask again before you start that check.
+
+A message that the person types after the commit neither goes with the check nor stops it. If they correct the request after the preview, tell them so and ask again before you start the check. If the first attempt stopped before sending and `next` names the list, list again. Show the person the new preview and ask for approval again.
+
+### Find a check after a lost reply
+
+Run `runstory status --json` before you try again. The MCP tool `runstory_status` gives the same answer. These reads start no check. Look for the original commit even if the branch has moved.
+
+| What you see | What to do |
+| --- | --- |
+| A row in `may_have_started` has the original commit in `head`. | Follow its `list_command` with `--json` when present. It reads the signed-in account with `runstory list --commit <commit>`. Keep the full commit. |
+| Several commits have unanswered requests. | Use the row for the commit you asked about. The top level `next` names a lookup only for HEAD, or for a commit that waits for its app. Several attempts for 1 commit share a lookup. |
+| The service knows the check. | Follow the `show` command for that check. Its `commit` can be null after a lost reply. Keep the commit from the lookup. A `queued` check can still be waiting for its files. |
+| Some findings are still missing. | Follow step 6 as well. That warning can belong to a different check. |
+
+A failed read leaves the outcome open. A check can still cost credits after a retry stops. An empty list cannot rule out a charge. The list cannot tell you which of several attempts on the same commit cost credits.
+
+After a lost answer the CLI refuses a run of that commit with other settings, until the time limit plus 5 minutes have passed. E.g. a check with a 60 minute limit blocks such a run for 65 minutes. The same command is not blocked. A pending upload can still resume for up to 2 hours. A saved app choice can still refer to the first request after that time. Elapsed time gives no permission to buy another check.
+
+If the lookup finds no check, ask the person before you run the same command again. While the first check still runs, the same command joins it and buys no other. That check keeps the requests it was started with, even if you stop waiting. Once it has ended, the same command starts a new check, which costs credits.
+
+If the person chose an earlier message, name the same `--request` again. A retry that would lose or change that choice is refused. A check that waited for its app is sent again with the settings of its first send. Leave out the account and the time limit on that retry, or name the same ones.
+
 ## When a command stops
 
 | Exit | What it means | What to do |
@@ -175,9 +228,9 @@ If they want runstory in their other repositories too, offer to install the runs
 | 0 | It worked. | Go on. |
 | 1 | The check found a new problem, or a re-test found that a finding's test still fails. | Read the findings with the person, as in step 6. |
 | 2 | The check or the setup run ended without a clear result, e.g. it was cancelled, or a re-test left a finding open or ran its tests on an app that started only in part. | Tell the person what the answer says, then ask how they want to go on. |
-| 3 | Nothing ran, because something must change first. | If `problem.needs_person` is true, pass on its `person_step` and wait. If not, read `problem.message` and run `next`. |
+| 3 | This command started nothing, because something must change first. An earlier check of the same commit may still be running, even when the answer does not say so. | If `problem.needs_person` is true, pass on its `person_step` and wait. If not, read `problem.message` and run `next`. |
 | 4 | The app couldn't boot. | Add what the answer names, as in step 4. |
-| 5 | runstory's service didn't answer, or it answered with an error, or the package archive that the sandbox installs system packages from didn't answer. | If `problem.retry_helps` is false, don't run the command again, and tell the person what `problem.message` says. Otherwise try once more, then tell the person. For `problem.code` `package_archive`, do as step 4 says. |
+| 5 | runstory's service didn't answer, or it answered with an error, or the package archive that the sandbox installs system packages from didn't answer. | If `status` is `admission_unknown`, follow "Find a check after a lost reply". If `problem.retry_helps` is false, don't run the command again, and tell the person what `problem.message` says. Otherwise try once more, then tell the person. For `problem.code` `package_archive`, do as step 4 says. |
 | 8 | The wait ended. What it waited for is still going, or the next step has not started yet. | After `runstory login --wait` or `runstory github connect --wait`, run it again. After `runstory github connect`, run the command in `next` as it is written. Otherwise run the command in `next`, with `--timeout 9m --json` added. When `next` is null, pass on the `person_step`. |
 | 64 | The command line was wrong. | Read the help it printed, then fix the command. |
 | 70 | runstory itself crashed, which is a defect in runstory and not in the code it checks. | Run the command once more. If it exits 70 again, tell the person what `problem.message` says. When the answer has no `problem`, pass on the sentence the command printed instead. |
